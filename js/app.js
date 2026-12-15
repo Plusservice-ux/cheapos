@@ -213,7 +213,7 @@
         '<div class="bar"><i style="width:' + Math.round(x[2].raw * 100) + '%"></i></div><div class="why-note">' + x[3] + '</div></div>';
     });
     if (b.boost.points > 0) h += '<div class="why-row"><div class="why-top"><span class="n">Boost</span><span class="w">' + (d.code ? 'verified code' : 'strong loyalty') + '</span><span class="p">+' + (b.boost.points * 100).toFixed(1) + '</span></div></div>';
-    h += '<div class="why-total"><span>Beast Score</span><span>' + (r.score * 100).toFixed(1) + '</span></div></div>';
+    h += '<div class="why-total"><span>Cheapo Score</span><span>' + (r.score * 100).toFixed(1) + '</span></div></div>';
     return h;
   }
   function mapsURL(d, store) {
