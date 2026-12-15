@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-/* Deals pipeline: fetch public deal pages -> Gemini extraction -> validation -> data/deals.json + site snapshot.
- * Usage: node server/pipeline.js [--no-cache] [--only=bww,dominos] */
+/* Deals pipeline: fetch each chain's OWN public deal page -> AI extraction (Gemini or xAI Grok, see AI_PROVIDER) -> validation
+ * -> data/deals.json + site snapshot. Third-party roundup sites are never read.
+ * Usage: node server/pipeline.js [--no-cache] [--only=bww,dominos] [--refilter] */
 const fs = require('fs'), path = require('path');
 const { SOURCES, CHAINS } = require('./sources');
 const { getPage, closeBrowser } = require('./fetcher');
@@ -18,7 +19,7 @@ async function processSource(src, opts, log) {
   if (!page.ok && page.via !== 'cache') { log('  x ' + src.url + ' -> ' + (page.reason || 'failed')); return { rep, deals: [] }; }
   if (page.text.length < 200) { rep.reason = 'page has no readable text'; log('  - ' + src.url + ' thin'); return { rep, deals: [] }; }
   let raw = [];
-  try { raw = X.parseModelJSON(await X.callGemini(X.buildPrompt(page, src, new Date().toISOString().slice(0, 10)))); }
+  try { raw = X.parseModelJSON(await X.callAI(X.buildPrompt(page, src, new Date().toISOString().slice(0, 10)))); }
   catch (e) { rep.reason = 'extraction failed: ' + e.message; log('  ! ' + rep.reason); return { rep, deals: [] }; }
   const ctx = { url: src.url, kind: src.kind, chain: src.chain, fetchedAt: page.fetchedAt, pageText: page.text };
   const deals = [], rejected = {};
@@ -32,8 +33,8 @@ async function run(opts) {
   opts = opts || {};
   const log = opts.quiet ? () => {} : (s) => console.log(s);
   const only = opts.only ? opts.only.split(',') : null;
-  const list = SOURCES.filter(s => !only || only.indexOf(s.chain) >= 0 || (s.chain === '*' && only.indexOf('*') >= 0));
-  log('Cheapos pipeline: ' + list.length + ' sources');
+  const list = SOURCES.filter(s => s.kind === 'official' && CHAINS[s.chain] && (!only || only.indexOf(s.chain) >= 0));
+  log('Cheapos pipeline: ' + list.length + ' official chain pages, AI provider: ' + X.getProvider());
   const byHost = {};
   list.forEach(s => { const h = new URL(s.url).host; (byHost[h] = byHost[h] || []).push(s); });
   const hosts = Object.keys(byHost), results = [];
@@ -63,10 +64,12 @@ async function run(opts) {
 function refilter() {
   const cur = loadDeals();
   const merged = X.mergeDeals(cur.deals, [], new Date());
-  const out = Object.assign({}, cur, { count: merged.length, deals: merged });
+  const officialUrls = {}; SOURCES.forEach(s => { if (s.kind === 'official') officialUrls[s.url] = 1; });
+  const report = (cur.report || []).filter(r => officialUrls[r.url]);
+  const out = Object.assign({}, cur, { count: merged.length, deals: merged, report });
   fs.writeFileSync(path.join(DATA, 'deals.json'), JSON.stringify(out, null, 1));
   const chains = {}; Object.keys(CHAINS).forEach(k => { chains[k] = { name: CHAINS[k].name, qid: CHAINS[k].qid, names: CHAINS[k].names }; });
-  fs.writeFileSync(SNAP, JSON.stringify({ app: CFG.APP_NAME, generatedAt: cur.generatedAt, verifiedDays: CFG.VERIFIED_DAYS, count: merged.length, chains, deals: merged, blocked: (cur.report || []).filter(r => r.blocked).map(r => ({ url: r.url, reason: r.reason })) }));
+  fs.writeFileSync(SNAP, JSON.stringify({ app: CFG.APP_NAME, generatedAt: cur.generatedAt, verifiedDays: CFG.VERIFIED_DAYS, count: merged.length, chains, deals: merged, blocked: report.filter(r => r.blocked).map(r => ({ url: r.url, reason: r.reason })) }));
   return out;
 }
 module.exports = { run, refilter };

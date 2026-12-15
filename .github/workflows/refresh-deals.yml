@@ -1,5 +1,7 @@
-# Free scheduled refresh for the GitHub Pages version: runs the pipeline and commits the new snapshot.
-# Needs a repo secret named GEMINI_API_KEY (Settings > Secrets and variables > Actions). Skips cleanly without it.
+# Scheduled refresh for the GitHub Pages version: runs the pipeline and commits the new snapshot.
+# Reads ONLY each chain's own public deals page. The AI that extracts the deals is chosen by AI_PROVIDER in app/app.config.json
+# ("gemini" = default, needs repo secret GEMINI_API_KEY; "xai" = Grok, needs repo secret XAI_API_KEY).
+# Add the secret in Settings > Secrets and variables > Actions. The job skips cleanly if the chosen provider's key is missing.
 name: Refresh deals
 on:
   schedule:
@@ -10,18 +12,29 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    env:
+      GEMINI_KEY_SET: ${{ secrets.GEMINI_API_KEY != '' }}
+      XAI_KEY_SET: ${{ secrets.XAI_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check secret
-        id: s
-        run: echo "has=${{ secrets.GEMINI_API_KEY != '' }}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
-        if: steps.s.outputs.has == 'true'
         with: { node-version: 20 }
+      - name: Pick AI provider and check its key
+        id: s
+        run: |
+          provider="$(node -e "console.log(require('./app/app.config.json').AI_PROVIDER || 'gemini')")"
+          has=false
+          if [ "$provider" = "xai" ] && [ "$XAI_KEY_SET" = "true" ]; then has=true; fi
+          if [ "$provider" = "gemini" ] && [ "$GEMINI_KEY_SET" = "true" ]; then has=true; fi
+          echo "provider=$provider" >> "$GITHUB_OUTPUT"
+          echo "has=$has" >> "$GITHUB_OUTPUT"
+          echo "AI provider: $provider, key present: $has"
       - name: Run pipeline
         if: steps.s.outputs.has == 'true'
         env:
+          AI_PROVIDER: ${{ steps.s.outputs.provider }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           CHROME_PATH: /usr/bin/google-chrome
         working-directory: app
         run: |

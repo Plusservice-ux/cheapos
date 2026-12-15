@@ -1,5 +1,6 @@
 /* Supported chains: how to recognise them in OpenStreetMap and where their PUBLIC deals pages live.
- * kind: 'official' = the chain's own site. 'reported' = reputable public deal roundup that cites chains. */
+ * OFFICIAL SOURCES ONLY: every source must be the chain's own public deals/offers/rewards page (same registrable domain as the
+ * chain's own site). Third-party roundups, aggregators, coupon sites and deal blogs are deliberately not supported. */
 const CHAINS = {
   wingstop:    { name: 'Wingstop', qid: 'Q8025339', names: ['wingstop'], cats: ['wings', 'chicken'], order: 'https://www.wingstop.com/order', dd: 'wingstop', ue: 'wingstop', app: 'Wingstop app' },
   bww:         { name: 'Buffalo Wild Wings', qid: 'Q509255', names: ['buffalo wild wings', 'bww', 'buffalo wild wings go'], cats: ['wings'], order: 'https://www.buffalowildwings.com/order', dd: 'buffalo-wild-wings', ue: 'buffalo-wild-wings', app: 'BWW app' },
@@ -60,9 +61,7 @@ const SOURCES = [
   { chain: 'jerseymikes', kind: 'official', url: 'https://www.jerseymikes.com/deals' },
   { chain: 'panda', kind: 'official', url: 'https://www.pandaexpress.com/rewards' },
   { chain: 'kfc', kind: 'official', url: 'https://www.kfc.com/deals' },
-  { chain: 'papajohns', kind: 'official', url: 'https://www.papajohns.com/order/specials' }, // robots.txt disallows /order/ -> skipped automatically
-  { chain: '*', kind: 'reported', url: 'https://www.mealslash.com/deals/this-week' },
-  { chain: '*', kind: 'reported', url: 'https://www.fastfoodpost.com/deals/' }
+  { chain: 'papajohns', kind: 'official', url: 'https://www.papajohns.com/order/specials' } // robots.txt is honoured automatically
 ];
 
 function norm(s) { return String(s || '').toLowerCase().replace(/[\u2019\u0060\u00b4]/g, "'").replace(/[\u00ae\u2122]/g, '').replace(/\s+/g, ' ').trim(); }

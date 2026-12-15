@@ -8,18 +8,20 @@ The app name lives in ONE place: `app.config.json`. Change `APP_NAME` / `SHORT_N
 | Layer | Where | Notes |
 |---|---|---|
 | Restaurant locations | OpenStreetMap Overpass API (free, no key) | Matched to chains by `brand:wikidata`, brand or name. Cached 24h (server: `data/cache/overpass`, browser: localStorage). Only chains with a real location within 10 mi are shown. |
-| Deals | `server/pipeline.js` | Reads each chain's public deals/offers/rewards page (+ 2 public deal roundups), extracts deals with Gemini (`GEMINI_API_KEY`), validates them against the page text, writes `data/deals.json` and the static snapshot `site/data/deals-snapshot.json`. |
+| Deals | `server/pipeline.js` | Reads each chain's OWN public deals/offers/rewards page (no third-party roundup/aggregator sites), extracts deals with an AI model (Gemini by default with `GEMINI_API_KEY`; xAI Grok with `XAI_API_KEY` when `AI_PROVIDER` is `xai`), validates them against the page text, writes `data/deals.json` and the static snapshot `site/data/deals-snapshot.json`. |
 | Fallback | `site/js/data.js` | Bundled SAMPLE deals, shown only if neither the API nor the snapshot loads, with a "sample" banner and badges. |
 
 Validation rules (`server/extract.js`): every deal needs a source URL and fetched date; the AI's evidence quote (or the item) must appear on the page; a code is kept only if it is printed on the page; prices not printed on the page are dropped; expired deals are removed; loyalty-program mechanics (points per $1 etc.) are skipped; a re-read source replaces its old deals; deals not seen for 21 days are dropped.
-**Official** badge = seen on the chain's own page within `VERIFIED_DAYS` (14). **Reported** = from a deals roundup site.
+**Official** badge = seen on the chain's own page within `VERIFIED_DAYS` (14). A deal older than that still shows, labelled **Not re-checked**, until the chain's page is read again. Only chain-owned pages are ever scraped (`tests/pipeline.test.js` enforces it).
+
+**AI provider switch:** `AI_PROVIDER` (env var, or `app.config.json`) = `gemini` (default, `GEMINI_API_KEY`) or `xai` (`XAI_API_KEY`, model `XAI_MODEL` default `grok-4.3`, OpenAI-compatible `https://api.x.ai/v1/chat/completions` with JSON-schema structured output and reasoning off).
 
 Fetching is polite: robots.txt is honored, one request per host every 3 s, pages cached 6 h, a clear user agent (`CheaposDealsBot/1.0`). JS-only pages are rendered with headless Chromium **only when the plain fetch succeeded**; a 401/403/429 is treated as a block and never bypassed. DoorDash and Uber Eats are never fetched, they are outbound links only.
 
 ## Run locally
 ```
 npm start                 # http://localhost:8091  (PORT=...)  app + /api
-npm run refresh           # run the deals pipeline now (needs GEMINI_API_KEY)
+npm run refresh           # run the deals pipeline now (needs GEMINI_API_KEY, or XAI_API_KEY with AI_PROVIDER=xai)
 npm test                  # 50+ unit/API tests
 node scripts/screens.js   # 390x844 screenshots -> /workspace/cheapos-screens
 ```
@@ -27,7 +29,7 @@ API: `GET /api/deals?lat=&lon=&q=&radius=&cat=&type=&sort=`, `GET /api/places?la
 
 ## Static hosting (GitHub Pages: https://plusservice-ux.github.io/cheapos/)
 The site works with no backend: it tries `API_BASE + api/deals`, then loads the dated snapshot `data/deals-snapshot.json` and asks Overpass from the browser for real nearby locations, then falls back to sample data. To point Pages at a live backend later, set `API_BASE` in `app.config.json` (e.g. `https://cheapos.onrender.com/`) and re-run `npm run config`.
-The repo's `.github/workflows/refresh-deals.yml` refreshes the snapshot every 12 h for free once a repo secret `GEMINI_API_KEY` is added (it skips cleanly without it).
+The repo's `.github/workflows/refresh-deals.yml` refreshes the snapshot every 12 h for free once a repo secret for the chosen provider is added: `GEMINI_API_KEY` (default) or `XAI_API_KEY` with `AI_PROVIDER` set to `xai` in `app/app.config.json` (it skips cleanly without the key).
 
 ## Hosting the backend (needs HTTPS; pick one, each needs a sign-up)
 - **Render (free):** New > Blueprint > this repo (uses `render.yaml`), paste `GEMINI_API_KEY`. Free services sleep when idle; the service refreshes on wake and every 12 h.

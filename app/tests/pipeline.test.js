@@ -49,10 +49,9 @@ test('prices not on the page are nulled (no invented numbers)', () => {
 });
 test('evidence must be on the page; chain must be supported and match official page', () => {
   assert.match(X.validateDeal(raw({ item: 'Free lobster dinner', evidence: 'Free lobster dinner for everyone today' }), ctx()).reject, /evidence/);
-  assert.match(X.validateDeal(raw({ chain: 'Red Robin' }), ctx({ chain: '*', kind: 'reported' })).reject, /unsupported/);
   assert.match(X.validateDeal(raw({ chain: "Wendy's" }), ctx()).reject, /other chain/);
-  const rep = X.validateDeal(raw(), ctx({ chain: '*', kind: 'reported', url: 'https://www.fastfoodpost.com/deals/' }));
-  assert.strictEqual(rep.deal.sourceKind, 'reported');
+  assert.match(X.validateDeal(raw(), ctx({ chain: '*', kind: 'reported', url: 'https://roundup.example/deals/' })).reject, /not an official chain page/);
+  assert.match(X.validateDeal(raw(), ctx({ kind: 'reported' })).reject, /not an official chain page/);
 });
 test('loyalty mechanics are not deals', () => {
   assert.ok(X.isMechanic('10 points per $1 spent'));
@@ -66,14 +65,16 @@ test('isOfficial = official source seen within N days', () => {
   assert.ok(!X.isOfficial(d, '2027-01-10T00:00:00Z', 14));
   assert.ok(!X.isOfficial({ sourceKind: 'reported', lastSeen: '2026-12-15T00:00:00Z' }, '2026-12-15T00:00:00Z', 14));
 });
-test('mergeDeals refreshes lastSeen, drops expired and stale, official wins', () => {
+test('mergeDeals refreshes lastSeen, drops expired and stale, and drops anything not official', () => {
   const prev = [{ id: 'a', item: 'A', sourceKind: 'official', sourceUrl: 'https://official.example', lastSeen: '2026-12-01T00:00:00Z', fetchedAt: '2026-12-01T00:00:00Z' },
     { id: 'b', item: 'B', expires: '2026-12-10', lastSeen: '2026-12-09T00:00:00Z' },
     { id: 'c', item: 'C', lastSeen: '2026-11-01T00:00:00Z' }];
-  const fresh = [{ id: 'a', item: 'A', sourceKind: 'reported', sourceUrl: 'https://roundup.example', lastSeen: '2026-12-15T00:00:00Z', fetchedAt: '2026-12-15T00:00:00Z' }];
-  const m = X.mergeDeals(prev, fresh, '2026-12-15T12:00:00');
-  assert.deepStrictEqual(m.map(d => d.id), ['a']);
+  const fresh = [{ id: 'a', item: 'A', sourceKind: 'official', sourceUrl: 'https://official.example', lastSeen: '2026-12-15T00:00:00Z', fetchedAt: '2026-12-15T00:00:00Z' },
+    { id: 'r', item: 'R', sourceKind: 'reported', sourceUrl: 'https://roundup.example', lastSeen: '2026-12-15T00:00:00Z', fetchedAt: '2026-12-15T00:00:00Z' }];
+  const m = X.mergeDeals(prev.concat([{ id: 'r2', item: 'R2', sourceKind: 'reported', sourceUrl: 'https://roundup.example', lastSeen: '2026-12-14T00:00:00Z' }]), fresh, '2026-12-15T12:00:00');
+  assert.deepStrictEqual(m.map(d => d.id), ['a'], 'reported/roundup deals never survive a merge');
   assert.strictEqual(m[0].sourceKind, 'official');
+  assert.strictEqual(m[0].lastSeen, '2026-12-15T00:00:00Z');
 });
 test('priceInText', () => {
   assert.ok(X.priceInText('only $6.99 each', 6.99));

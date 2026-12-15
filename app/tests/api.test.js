@@ -30,10 +30,11 @@ test.before(async () => {
   process.env.NOMINATIM_URL = 'http://127.0.0.1:' + mock.address().port + '/search';
   process.env.OVERPASS_DOWN_MS = '0';
   const now = new Date().toISOString();
+  const stale = new Date(Date.now() - 16 * 86400000).toISOString(); // official page, but not re-read within VERIFIED_DAYS (14)
   fs.writeFileSync(path.join(tmp, 'deals.json'), JSON.stringify({ generatedAt: now, deals: [
     { id: 'wingstop-x', chainKey: 'wingstop', chain: 'Wingstop', item: '10 boneless wings for $8.99', cats: ['wings'], tags: [], type: 'limited', price: 8.99, was: null, code: null, pickup: true, sourceUrl: 'https://www.wingstop.com/deals', sourceKind: 'official', fetchedAt: now, lastSeen: now, links: {}, real: true },
-    { id: 'popeyes-y', chainKey: 'popeyes', chain: 'Popeyes', item: '12 for $12', cats: ['chicken', 'wings'], tags: [], type: 'limited', price: 12, pickup: true, sourceUrl: 'https://www.fastfoodpost.com/deals/', sourceKind: 'reported', fetchedAt: now, lastSeen: now, links: {}, real: true },
-    { id: 'kfc-z', chainKey: 'kfc', chain: 'KFC', item: '10-Piece Meal Deal', cats: ['chicken'], tags: [], type: 'limited', price: 19.99, pickup: true, sourceUrl: 'https://www.fastfoodpost.com/deals/', sourceKind: 'reported', fetchedAt: now, lastSeen: now, links: {}, real: true }
+    { id: 'popeyes-y', chainKey: 'popeyes', chain: 'Popeyes', item: '12 for $12', cats: ['chicken', 'wings'], tags: [], type: 'limited', price: 12, pickup: true, sourceUrl: 'https://www.popeyes.com/offers', sourceKind: 'official', fetchedAt: stale, lastSeen: stale, links: {}, real: true },
+    { id: 'kfc-z', chainKey: 'kfc', chain: 'KFC', item: '10-Piece Meal Deal', cats: ['chicken'], tags: [], type: 'limited', price: 19.99, pickup: true, sourceUrl: 'https://www.popeyes.com/offers', sourceKind: 'official', fetchedAt: stale, lastSeen: stale, links: {}, real: true }
   ] }));
   srv = await require('../server/server').start(0);
   base = 'http://127.0.0.1:' + srv.address().port;
@@ -73,7 +74,7 @@ test('GET /api/deals returns real deals at real nearby stores', async () => {
   assert.ok(w.store && w.store.address.indexOf('2041 Daniel Stuart') === 0, JSON.stringify(w.store));
   assert.ok(w.distance > 0 && w.distance < 3, String(w.distance));
   assert.strictEqual(w.verified, true, 'official + fresh');
-  assert.strictEqual(j.deals.find(d => d.chainKey === 'popeyes').verified, false, 'reported is not official');
+  assert.strictEqual(j.deals.find(d => d.chainKey === 'popeyes').verified, false, 'official page not re-checked within VERIFIED_DAYS is not verified');
   assert.ok(j.deals.every(d => d.sourceUrl && d.fetchedAt));
   assert.strictEqual(j.local[0].name, 'Mama Lucia');
 });

@@ -68,7 +68,7 @@
   }
   function trustBadge(d) {
     if (d.real && d.verified) return '<span class="b verified">✓ Official</span>';
-    if (d.real) return '<span class="b reported">Reported</span>';
+    if (d.real) return '<span class="b stale">Not re-checked</span>';
     return '<span class="b sample">Sample</span>';
   }
   function badgesHTML(d, store) {
@@ -282,7 +282,7 @@
     if (C.savingsPct(d)) vparts.push(C.savingsPct(d) + '% off');
     if (unitText(d)) vparts.push(unitText(d));
     if (d.type === 'loyalty') vparts.push('rewards offer');
-    var kparts = [(d.pickup ? 'Pickup ✓' : 'No pickup'), d.code ? (d.verified ? 'Code on official page ✓' : 'Code (not official)') : (d.verified ? 'Official source ✓' : d.real ? 'Reported source' : 'Sample')];
+    var kparts = [(d.pickup ? 'Pickup ✓' : 'No pickup'), d.code ? (d.verified ? 'Code on official page ✓' : 'Code (not re-checked lately)') : (d.verified ? 'Official source ✓' : d.real ? 'Official page, not re-checked lately' : 'Sample')];
     var rows = [
       ['Search relevance', '40%', b.relevance, relNote],
       ['Value', '30%', b.value, vparts.join(' · ') || (d.price != null ? money(d.price) : 'Value read from the deal text')],
@@ -316,7 +316,7 @@
       (d.links.ubereats ? '<a class="btn btn-ue" href="' + d.links.ubereats + '" target="_blank" rel="noopener">Uber Eats</a>' : '') + '</div>' : '';
     var tip = d.code || d.type === 'loyalty' ? 'Codes and rewards usually only work in ' + esc(d.chain) + (/s$/i.test(d.chain) ? '\'' : '\'s') + ' own app/site, not delivery apps.' : 'Pickup in the restaurant app skips delivery and service fees.';
     var srcFacts = d.real
-      ? '<div class="fact"><span class="k">Source</span><span class="v"><a href="' + esc(d.sourceUrl) + '" target="_blank" rel="noopener">' + esc(hostOf(d.sourceUrl)) + '</a> · ' + (d.verified ? '<b class="ok">Official</b>' : d.sourceKind === 'official' ? 'Official page (not re-checked in ' + (CFG.VERIFIED_DAYS) + ' days)' : 'Reported by a deals site') + '</span></div>' +
+      ? '<div class="fact"><span class="k">Source</span><span class="v"><a href="' + esc(d.sourceUrl) + '" target="_blank" rel="noopener">' + esc(hostOf(d.sourceUrl)) + '</a> · ' + (d.verified ? '<b class="ok">Official</b>' : 'Official page (not re-checked in ' + (CFG.VERIFIED_DAYS) + ' days)') + '</span></div>' +
         '<div class="fact"><span class="k">Updated</span><span class="v">' + fmtDate(d.lastSeen || d.fetchedAt) + (d.firstSeen && d.firstSeen !== d.lastSeen ? ' · first seen ' + fmtDate(d.firstSeen) : '') + '</span></div>' +
         (d.evidence ? '<div class="fact"><span class="k">On the page</span><span class="v quote">“' + esc(d.evidence) + '”</span></div>' : '')
       : '<div class="fact"><span class="k">Source</span><span class="v">Sample data (offline fallback). Not a real offer.</span></div>';
@@ -357,8 +357,8 @@
     var gen = state.meta.generatedAt ? fmtDate(state.meta.generatedAt) : '—';
     openSheet('<div class="grab"></div><button class="sheet-close" id="sheetX" aria-label="Close" style="background:var(--card)">✕</button><div class="sp about">' +
       '<div style="text-align:center;margin:6px 0 14px"><img src="icons/icon-192.png" width="84" height="84" style="border-radius:20px;box-shadow:0 0 40px rgba(34,224,122,.3)" alt=""><h2 style="margin-top:10px">' + esc(CFG.APP_NAME) + '</h2><div style="color:var(--green);font-weight:700">' + esc(CFG.TAGLINE) + '</div></div>' +
-      '<p><b>Where the deals come from.</b> A refresh job reads each chain\'s public deals, offers and rewards pages (plus a couple of public deal roundups), and AI pulls out the deals. Every deal links to its source page and shows when it was last seen. Deals data updated: <b>' + gen + '</b>.</p>' +
-      '<ul><li><b>Official</b> = seen on the chain\'s own page within the last ' + CFG.VERIFIED_DAYS + ' days. <b>Reported</b> = listed by a public deals site.</li>' +
+      '<p><b>Where the deals come from.</b> A refresh job reads each chain\'s public deals, offers and rewards pages (nothing from third-party deal sites), and AI pulls out the deals. Every deal links to its source page and shows when it was last seen. Deals data updated: <b>' + gen + '</b>.</p>' +
+      '<ul><li><b>Official</b> = seen on the chain\'s own page within the last ' + CFG.VERIFIED_DAYS + ' days. Older deals stay listed as <b>Not re-checked</b> until the chain's page is read again.</li>' +
       '<li>Codes are shown only when printed on the source page. Expired deals are removed.</li>' +
       '<li>Restaurant locations are real, from OpenStreetMap. Only chains with a location near you are shown.</li>' +
       '<li>Prices vary by location. Always confirm in the restaurant\'s app before you order.</li>' +

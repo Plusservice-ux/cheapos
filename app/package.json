@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server/server.js",
     "refresh": "node server/pipeline.js",
-    "test": "node --test tests/core.test.js tests/pipeline.test.js tests/api.test.js",
+    "test": "node --test tests/core.test.js tests/pipeline.test.js tests/api.test.js tests/provider.test.js",
     "config": "node scripts/apply-config.js && node scripts/gen-sw.js"
   },
   "engines": {
