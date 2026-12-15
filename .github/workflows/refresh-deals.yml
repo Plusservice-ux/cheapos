@@ -1,0 +1,39 @@
+# Free scheduled refresh for the GitHub Pages version: runs the pipeline and commits the new snapshot.
+# Needs a repo secret named GEMINI_API_KEY (Settings > Secrets and variables > Actions). Skips cleanly without it.
+name: Refresh deals
+on:
+  schedule:
+    - cron: "17 */12 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check secret
+        id: s
+        run: echo "has=${{ secrets.GEMINI_API_KEY != '' }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.s.outputs.has == 'true'
+        with: { node-version: 20 }
+      - name: Run pipeline
+        if: steps.s.outputs.has == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CHROME_PATH: /usr/bin/google-chrome
+        working-directory: app
+        run: |
+          npm install --no-audit --no-fund
+          node server/pipeline.js
+          cp site/data/deals-snapshot.json ../data/deals-snapshot.json
+          cp site/data/places-snapshot.json ../data/places-snapshot.json 2>/dev/null || true
+      - name: Commit snapshot
+        if: steps.s.outputs.has == 'true'
+        run: |
+          git config user.name "cheapos-bot"
+          git config user.email "cheapos-bot@users.noreply.github.com"
+          git add data/ app/data/deals.json app/site/data || true
+          git diff --cached --quiet || git commit -m "Refresh deals snapshot"
+          git push

@@ -91,5 +91,86 @@
     return getJSON(url, 6000).then(function (r) { return shortLabel(r.address, known || 'Your location'); })
       .catch(function () { return known || 'Your location'; });
   }
-  root.BBPlaces = { PLACES: PLACES, offline: offline, geocode: geocode, reverse: reverse, nearestKnown: nearestKnown };
+  // ---- Real nearby restaurants from OpenStreetMap (Overpass API, free, CORS-enabled). Cached 24h in localStorage. ----
+  var OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  function postForm(url, body, ms) {
+    return new Promise(function (resolve, reject) {
+      var x = new XMLHttpRequest(), done = false;
+      var t = setTimeout(function () { if (!done) { done = true; x.abort(); reject(new Error('timeout')); } }, ms || 20000);
+      x.open('POST', url); x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+      x.onload = function () { if (done) return; done = true; clearTimeout(t); if (x.status !== 200) return reject(new Error('HTTP ' + x.status)); try { resolve(JSON.parse(x.responseText)); } catch (e) { reject(e); } };
+      x.onerror = function () { if (done) return; done = true; clearTimeout(t); reject(new Error('network')); };
+      x.send(body);
+    });
+  }
+  function overpass(lat, lng, radiusMi, chains) {
+    var key = 'cheapos.osm.' + lat.toFixed(2) + ',' + lng.toFixed(2) + ',' + radiusMi;
+    try {
+      var c = JSON.parse(localStorage.getItem(key) || 'null');
+      if (c && Date.now() - c.t < 864e5) return Promise.resolve({ places: c.p, source: 'cache' });
+    } catch (e) {}
+    var r = Math.round(radiusMi * 1609.34);
+    var q = '[out:json][timeout:25];(nwr["amenity"~"^(fast_food|restaurant|cafe|ice_cream)$"]["name"](around:' + r + ',' + lat.toFixed(5) + ',' + lng.toFixed(5) + '););out center tags 600;';
+    var i = 0;
+    function attempt() {
+      if (i >= OVERPASS.length) return Promise.reject(new Error('Overpass unavailable'));
+      var ep = OVERPASS[i++];
+      return postForm(ep, 'data=' + encodeURIComponent(q), 20000).then(function (json) {
+        if (!json || !json.elements || (!json.elements.length && json.remark)) throw new Error('bad response');
+        var places = window.BBCore.parsePlaces(json, { lat: lat, lng: lng }, chains || {});
+        var slim = places.slice(0, 400).map(function (p) { return { id: p.id, name: p.name, brand: p.brand, chainKey: p.chainKey, lat: p.lat, lng: p.lng, address: p.address, amenity: p.amenity, cuisine: p.cuisine, osm: p.osm, distance: p.distance }; });
+        try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), p: slim })); } catch (e) {}
+        return { places: slim, source: 'overpass' };
+      }, attempt);
+    }
+    return attempt();
+  }
+
+  // ---- Fallbacks when Overpass is down: (1) bundled places snapshot near the default area, (2) Nominatim per chain ----
+  function nomElements(results) {
+    var out = [];
+    (results || []).forEach(function (r) {
+      var a = r.address || {}, x = r.extratags || {}, n = r.namedetails || {};
+      var name = r.name || n.name; if (!r.lat || !r.lon || !name) return;
+      var t = { name: name, amenity: r.category === 'amenity' ? r.type : (x.amenity || 'restaurant') };
+      if (n.brand || x.brand) t.brand = n.brand || x.brand;
+      if (x['brand:wikidata']) t['brand:wikidata'] = x['brand:wikidata'];
+      if (x.cuisine) t.cuisine = x.cuisine;
+      if (a.house_number) t['addr:housenumber'] = a.house_number;
+      if (a.road) t['addr:street'] = a.road;
+      var city = a.city || a.town || a.village || a.hamlet || a.suburb; if (city) t['addr:city'] = city;
+      if (a.state) t['addr:state'] = a.state === 'Virginia' ? 'VA' : a.state;
+      out.push({ type: r.osm_type, id: r.osm_id, lat: +r.lat, lon: +r.lon, tags: t });
+    });
+    return out;
+  }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function placesFallback(lat, lng, radiusMi, chains, keys, snapPath) {
+    var C = window.BBCore, user = { lat: lat, lng: lng };
+    return getJSON(snapPath || 'data/places-snapshot.json', 8000).then(function (s) {
+      if (!s || !s.places || !s.center || C.haversineMiles(user, s.center) > Math.max(0, s.radiusMi - radiusMi / 2)) throw new Error('far');
+      var places = s.places.map(function (p) { var c = {}; for (var k in p) c[k] = p[k]; c.distance = Math.round(C.haversineMiles(user, p) * 100) / 100; return c; })
+        .filter(function (p) { return p.distance <= radiusMi; }).sort(function (a, b) { return a.distance - b.distance; });
+      return { places: places, source: 'snapshot', generatedAt: s.generatedAt };
+    }).catch(function () {
+      var key = 'cheapos.nom.' + lat.toFixed(2) + ',' + lng.toFixed(2) + ',' + radiusMi;
+      try { var c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && Date.now() - c.t < 864e5) return { places: C.parsePlaces({ elements: c.e }, user, chains), source: 'nominatim-cache' }; } catch (e) {}
+      var dLat = radiusMi / 69, dLng = radiusMi / (69 * Math.cos(lat * Math.PI / 180));
+      var vb = [lng - dLng, lat + dLat, lng + dLng, lat - dLat].map(function (n) { return n.toFixed(4); }).join(',');
+      var els = [], list = (keys || []).filter(function (k) { return chains[k]; }).slice(0, 20);
+      var p = Promise.resolve();
+      list.forEach(function (k, i) {
+        p = p.then(function () { return i ? wait(1100) : null; }).then(function () {
+          return getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&bounded=1&limit=15&addressdetails=1&extratags=1&namedetails=1&q=' + encodeURIComponent(chains[k].name) + '&viewbox=' + vb, 9000)
+            .then(function (r) { els = els.concat(nomElements(r)); }, function () {});
+        });
+      });
+      return p.then(function () {
+        if (!els.length) throw new Error('no places');
+        try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), e: els })); } catch (e) {}
+        return { places: C.parsePlaces({ elements: els }, user, chains), source: 'nominatim' };
+      });
+    });
+  }
+  root.BBPlaces = { PLACES: PLACES, offline: offline, geocode: geocode, reverse: reverse, nearestKnown: nearestKnown, overpass: overpass, placesFallback: placesFallback, nomElements: nomElements, getJSON: getJSON };
 })(typeof self !== 'undefined' ? self : this);

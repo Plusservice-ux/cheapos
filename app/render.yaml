@@ -1,0 +1,24 @@
+# Render blueprint: one web service (app + API). Deals refresh every 12h inside the service.
+# Render free web services sleep when idle and have no persistent disk, so the bundled snapshot
+# (site/data/deals-snapshot.json) is served until the first refresh after each wake-up.
+services:
+  - type: web
+    name: cheapos
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false            # paste in the Render dashboard
+      - key: REFRESH_EVERY_HOURS
+        value: "12"
+      - key: REFRESH_ON_START
+        value: "1"
+      - key: REFRESH_TOKEN
+        generateValue: true
+# On a paid plan you can instead add a cron job:
+#  - type: cron
+#    name: cheapos-refresh
+#    runtime: docker
+#    schedule: "0 */12 * * *"
+#    dockerCommand: node server/pipeline.js

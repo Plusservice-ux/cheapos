@@ -1,4 +1,4 @@
-/* Cheapos SAMPLE data. Prices, deals and codes are illustrative prototype data, NOT real offers.
+/* Beast Bites SAMPLE data. Prices, deals and codes are illustrative prototype data, NOT real offers.
  * Store coordinates are approximate areas near Woodbridge / Dale City / Lake Ridge / Dumfries / Potomac Mills, VA. */
 (function (root) {
   var DD = function (s) { return 'https://www.doordash.com/search/store/' + s + '/'; };

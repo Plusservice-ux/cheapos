@@ -1,7 +1,7 @@
 {
   "name": "Cheapos",
   "short_name": "Cheapos",
-  "description": "Deals wherever you are. Compare food deals, codes and freebies near you.",
+  "description": "Deals wherever you are. Real food deals, codes and rewards near you.",
   "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",

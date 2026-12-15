@@ -1,0 +1,18 @@
+{
+  "name": "cheapos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cheapos: Deals wherever you are. Real restaurant deals near you, with sources.",
+  "scripts": {
+    "start": "node server/server.js",
+    "refresh": "node server/pipeline.js",
+    "test": "node --test tests/core.test.js tests/pipeline.test.js tests/api.test.js",
+    "config": "node scripts/apply-config.js && node scripts/gen-sw.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "playwright-core": "^1.49.0"
+  }
+}

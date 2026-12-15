@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cheapos · Deals wherever you are</title>
-<meta name="description" content="Cheapos: Deals wherever you are. Compare coupon codes, loyalty freebies and value picks near you, then order where it's best.">
+<meta name="description" content="Cheapos: Deals wherever you are. Real restaurant deals, codes and rewards near you, with sources.">
 <meta name="theme-color" content="#070a08">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -24,14 +24,14 @@
 <body>
 <div id="splash" class="splash" aria-hidden="true">
   <img src="icons/icon-192.png" alt="" width="112" height="112">
-  <div class="splash-name">Cheapos</div>
-  <div class="splash-tag">Deals wherever you are</div>
+  <div class="splash-name" data-cfg="APP_NAME">Cheapos</div>
+  <div class="splash-tag" data-cfg="TAGLINE">Deals wherever you are</div>
 </div>
 
 <header class="topbar" id="topbar">
   <div class="topbar-in">
     <a class="brand" href="#" id="brandHome" aria-label="Cheapos home">
-      <img src="icons/mark-128.png" alt="" width="34" height="34"><span>Cheap<b>os</b></span>
+      <img src="icons/mark-128.png" alt="" width="34" height="34"><span data-cfg="APP_NAME">Cheapos</span>
     </a>
     <button class="loc-pill" id="locBtn" aria-label="Change location">
       <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
@@ -47,9 +47,9 @@
 
 <main id="main">
   <section class="hero" id="hero">
-    <button class="proto-note" id="protoBtn">Prototype · sample deals <span>ⓘ</span></button>
+    <button class="proto-note" id="protoBtn"><span id="dataMode">Loading deals…</span> <span>ⓘ</span></button>
     <h1>Deals <span class="hl">wherever</span> you are</h1>
-    <p class="sub">Codes, freebies &amp; value picks from spots near you, ranked. Then order where it's best.</p>
+    <p class="sub">Real deals, codes &amp; rewards from restaurants near you, with the source for every one. Then order where it's best.</p>
     <form class="search" id="searchForm" role="search" autocomplete="off">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
       <input id="q" type="search" placeholder="Search wings, tacos, Big Mac, Wingstop…" aria-label="Search food deals" enterkeyhint="search">
@@ -79,8 +79,8 @@
 
   <footer class="foot">
     <img src="icons/mark-128.png" alt="" width="28" height="28">
-    <p><b>Cheapos</b> · Deals wherever you are</p>
-    <p class="muted">Prototype with sample deals and codes. Not affiliated with any restaurant, DoorDash or Uber Eats. <a href="#" id="aboutLink">About</a></p>
+    <p><b data-cfg="APP_NAME">Cheapos</b> · <span data-cfg="TAGLINE">Deals wherever you are</span></p>
+    <p class="muted">Deals are read from public pages and may change. Not affiliated with any restaurant, DoorDash or Uber Eats. Map data © OpenStreetMap contributors. <a href="#" id="aboutLink">About &amp; sources</a></p>
   </footer>
 </main>
 
@@ -90,6 +90,7 @@
 </div>
 <div class="toast" id="toast" role="status" aria-live="assertive"></div>
 
+<script src="js/config.js"></script>
 <script src="js/core.js"></script>
 <script src="js/data.js"></script>
 <script src="js/places.js"></script>

@@ -1,0 +1,12 @@
+{
+  "APP_NAME": "Cheapos",
+  "SHORT_NAME": "Cheapos",
+  "TAGLINE": "Deals wherever you are",
+  "SLUG": "cheapos",
+  "THEME_COLOR": "#070a08",
+  "VERIFIED_DAYS": 14,
+  "API_BASE": "",
+  "SNAPSHOT_PATH": "data/deals-snapshot.json",
+  "USER_AGENT": "Mozilla/5.0 (compatible; CheaposDealsBot/1.0; +https://plusservice-ux.github.io/cheapos/)",
+  "PLACES_PATH": "data/places-snapshot.json"
+}

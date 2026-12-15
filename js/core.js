@@ -1,4 +1,4 @@
-/* Cheapos core logic: distance, search, ranking, sample locations.
+/* Beast Bites core logic: distance, search, ranking, sample locations.
  * Pure functions, no DOM. Works in browsers (window.BBCore) and Node (module.exports).
  * Written in ES2015-level JS so it runs on older iOS Safari (iOS 12+). */
 (function (root, factory) {
@@ -146,13 +146,20 @@
       parts.push(Math.min(1, (deal.cal / deal.price) / 250)); // 250+ cal per $ = max
     }
     if (deal.type === 'loyalty') parts.push(deal.loyaltyStrength || 0.6);
+    // Real deals often state the value only in words: parse "BOGO", "20% off", "$5 off $30", "free"
+    var txt = String((deal.item || '') + ' ' + (deal.desc || '')).toLowerCase();
+    if (/\bbogo\b|buy one,? get one|buy 1,? get 1|2 for 1/.test(txt)) parts.push(/50%/.test(txt) ? 0.55 : 0.85);
+    var pm = txt.match(/(\d{1,2})% off/); if (pm) parts.push(Math.min(1, +pm[1] / 50));
+    var dm = txt.match(/\$(\d{1,2}(?:\.\d\d)?) off(?:[^$]{0,30}\$(\d{1,3}))?/);
+    if (dm) parts.push(dm[2] ? Math.min(1, (+dm[1] / +dm[2]) * 2.2) : Math.min(0.9, +dm[1] / 10));
+    if (/\bfree\b/.test(txt)) parts.push(0.7);
     if (!parts.length) return 0.3;
     return Math.max.apply(null, parts);
   }
 
   // ---------- proximity ----------
   function proximityScore(mi) {
-    if (mi == null || isNaN(mi)) return 0.5;
+    if (mi == null || isNaN(mi)) return 0.3;
     return Math.exp(-mi / 6); // 0 mi = 1, 3 mi ~ .61, 6 mi ~ .37, 15 mi ~ .08
   }
 
@@ -161,6 +168,7 @@
     var pickup = deal.pickup ? 0.5 : 0;
     var code = 0;
     if (deal.code && deal.verified) code = 0.5;
+    else if (deal.verified) code = 0.35; // seen on the official page recently
     else if (deal.code) code = 0.2;
     else if (deal.type === 'loyalty' && (deal.loyaltyStrength || 0) >= 0.8) code = 0.35;
     else if (deal.type === 'value') code = 0.3; // nothing to verify, price is the price
@@ -185,6 +193,10 @@
   // Where is this deal's store for this user? Real-area sample coords near Woodbridge,
   // otherwise a deterministic sample location 0.4-6 mi from the user (same chain = same spot).
   function storeFor(deal, user) {
+    if (deal.store !== undefined) { // real deal: nearest real location (or null = unknown)
+      if (!deal.store) return { lat: null, lng: null, area: 'Location not found nearby', sample: false, unknown: true };
+      return { lat: deal.store.lat, lng: deal.store.lng, area: deal.store.area || deal.store.name, address: deal.store.address || '', osm: deal.store.osm || null, sample: false, real: true };
+    }
     if (!user || isLocal(user)) return { lat: deal.loc.lat, lng: deal.loc.lng, area: deal.loc.area, sample: false };
     var key = deal.chain + '|' + Math.round(user.lat * 20) + '|' + Math.round(user.lng * 20);
     var miles = 0.4 + seeded(key + 'd') * 5.6;
@@ -196,7 +208,7 @@
   function scoreDeal(deal, opts) {
     opts = opts || {};
     var store = storeFor(deal, opts.user);
-    var dist = opts.user ? haversineMiles(opts.user, store) : null;
+    var dist = opts.user && store.lat != null ? haversineMiles(opts.user, store) : null;
     var r = relevance(deal, opts.query, opts.category);
     var v = valueScore(deal), p = proximityScore(dist), k = pickupCodeScore(deal);
     var boost = 0;
@@ -236,14 +248,78 @@
     }
     var sort = opts.sort || 'best';
     out.sort(function (a, b) {
-      if (sort === 'nearest') return (a.distance || 0) - (b.distance || 0) || b.score - a.score;
+      if (sort === 'nearest') return (a.distance == null ? 1e9 : a.distance) - (b.distance == null ? 1e9 : b.distance) || b.score - a.score;
       if (sort === 'cheapest') return effectivePrice(a.deal) - effectivePrice(b.deal) || b.score - a.score;
       if (sort === 'savings') return savingsAmount(b.deal) - savingsAmount(a.deal) || savingsPct(b.deal) - savingsPct(a.deal) || b.score - a.score;
       return b.score - a.score || a.deal.id.localeCompare(b.deal.id);
     });
     return out;
   }
-  function effectivePrice(deal) { return deal.price == null ? 0 : deal.price; }
+  function effectivePrice(deal) { return deal.price == null ? 9999 : deal.price; }
+
+  // ---------- real locations (shared by server + browser) ----------
+  function normName(s) { return String(s || '').toLowerCase().replace(/[\u2019\u0060]/g, "'").replace(/[\u00ae\u2122]/g, '').replace(/\s+/g, ' ').trim(); }
+  // chains: { key: { qid, names[] } }
+  function matchChain(tags, chains) {
+    tags = tags || {};
+    var k, qid = tags['brand:wikidata'];
+    if (qid) for (k in chains) if (chains[k].qid === qid) return k;
+    var cands = [normName(tags.brand), normName(tags.name)];
+    for (var i = 0; i < cands.length; i++) {
+      var n = cands[i]; if (!n) continue;
+      for (k in chains) {
+        var names = chains[k].names || [];
+        for (var j = 0; j < names.length; j++) {
+          var x = names[j];
+          if (n === x || n === x.replace(/'/g, '') || (x.length > 3 && n.indexOf(x + ' ') === 0)) return k;
+        }
+      }
+    }
+    return null;
+  }
+  // Overpass JSON -> places [{name, chainKey, lat, lng, address, cuisine, amenity, distance, osm}]
+  function parsePlaces(json, user, chains) {
+    var els = (json && json.elements) || [], out = [], seen = {};
+    for (var i = 0; i < els.length; i++) {
+      var e = els[i], t = e.tags || {};
+      var lat = e.lat != null ? e.lat : (e.center && e.center.lat), lng = e.lon != null ? e.lon : (e.center && e.center.lon);
+      if (lat == null || lng == null || !t.name) continue;
+      var id = e.type + '/' + e.id; if (seen[id]) continue; seen[id] = 1;
+      var street = [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' ');
+      var city = t['addr:city'] || '';
+      out.push({ id: id, name: t.name, brand: t.brand || null, chainKey: matchChain(t, chains), lat: lat, lng: lng,
+        address: [street, city && (city + (t['addr:state'] ? ', ' + t['addr:state'] : ''))].filter(Boolean).join(', '),
+        amenity: t.amenity, cuisine: t.cuisine || null, osm: 'https://www.openstreetmap.org/' + id,
+        distance: user ? Math.round(haversineMiles(user, { lat: lat, lng: lng }) * 100) / 100 : null });
+    }
+    out.sort(function (a, b) { return (a.distance || 0) - (b.distance || 0); });
+    return out;
+  }
+  function nearestByChain(places) {
+    var m = {};
+    places.forEach(function (p) { if (p.chainKey && (!m[p.chainKey] || p.distance < m[p.chainKey].distance)) m[p.chainKey] = p; });
+    return m;
+  }
+  function localSpots(places, n) {
+    return places.filter(function (p) { return !p.brand && !p.chainKey && p.amenity === 'restaurant' && p.cuisine; }).slice(0, n || 12);
+  }
+  // Give each real deal the nearest real store of its chain. If places are known and the chain has none nearby, drop it.
+  function attachStores(deals, near, placesOk) {
+    var out = [];
+    deals.forEach(function (d) {
+      var p = near[d.chainKey], c = {};
+      for (var k in d) c[k] = d[k];
+      if (p) c.store = { lat: p.lat, lng: p.lng, area: p.address || p.name, address: p.address, name: p.name, osm: p.osm, real: true };
+      else if (placesOk) return;
+      else c.store = null;
+      out.push(c);
+    });
+    return out;
+  }
+  function isOfficial(deal, days, now) {
+    if (!deal || deal.sourceKind !== 'official' || !deal.lastSeen) return false;
+    return ((now ? new Date(now) : new Date()) - new Date(deal.lastSeen)) / 86400000 <= (days || 14);
+  }
 
   function daysLeft(expires, now) {
     if (!expires) return null;
@@ -259,6 +335,8 @@
     queryCategories: queryCategories, relevance: relevance, valueScore: valueScore,
     savingsAmount: savingsAmount, savingsPct: savingsPct, proximityScore: proximityScore,
     pickupCodeScore: pickupCodeScore, storeFor: storeFor, isLocal: isLocal, offsetPoint: offsetPoint,
-    scoreDeal: scoreDeal, rankDeals: rankDeals, daysLeft: daysLeft
+    scoreDeal: scoreDeal, rankDeals: rankDeals, daysLeft: daysLeft,
+    matchChain: matchChain, parsePlaces: parsePlaces, nearestByChain: nearestByChain, localSpots: localSpots,
+    attachStores: attachStores, isOfficial: isOfficial
   };
 });
